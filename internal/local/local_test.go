@@ -1,0 +1,91 @@
+package local
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// fixture creates root/<owner>/<repo>/.git dirs.
+func fixture(t *testing.T, repos ...string) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, r := range repos {
+		if err := os.MkdirAll(filepath.Join(root, r, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return root
+}
+
+func TestList(t *testing.T) {
+	root := fixture(t, "bob/tool", "alice/web", "alice/api")
+	// noise: not a git repo, and a stray file
+	if err := os.MkdirAll(filepath.Join(root, "alice", "notgit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "README"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := List(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"alice/api", "alice/web", "bob/tool"}
+	if len(got) != len(want) {
+		t.Fatalf("got %d repos: %+v", len(got), got)
+	}
+	for i, w := range want {
+		if got[i].Owner+"/"+got[i].Name != w {
+			t.Errorf("[%d] = %s/%s, want %s", i, got[i].Owner, got[i].Name, w)
+		}
+	}
+}
+
+func TestListMissingRoot(t *testing.T) {
+	got, err := List(filepath.Join(t.TempDir(), "nope"))
+	if err != nil || len(got) != 0 {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}
+
+func TestListGitFileWorktree(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "o", "wt")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: /elsewhere"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := List(root)
+	if err != nil || len(got) != 1 {
+		t.Fatalf(".git file (worktree) must count: %v, %v", got, err)
+	}
+}
+
+func TestPath(t *testing.T) {
+	root := fixture(t, "alice/web", "bob/web", "alice/solo")
+
+	if p, err := Path(root, "alice/web"); err != nil || p != filepath.Join(root, "alice/web") {
+		t.Errorf("exact: %q, %v", p, err)
+	}
+	if p, err := Path(root, "solo"); err != nil || p != filepath.Join(root, "alice/solo") {
+		t.Errorf("unique bare: %q, %v", p, err)
+	}
+
+	_, err := Path(root, "web")
+	var ae *AmbiguousError
+	if !errors.As(err, &ae) || len(ae.Candidates) != 2 {
+		t.Errorf("ambiguous: %v", err)
+	}
+
+	if _, err := Path(root, "ghost"); err == nil {
+		t.Error("missing bare name must error")
+	}
+	if _, err := Path(root, "alice/ghost"); err == nil {
+		t.Error("missing owner/repo must error")
+	}
+}
