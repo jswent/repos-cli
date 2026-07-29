@@ -61,6 +61,7 @@ func NewRootCmd() *cobra.Command {
 		newAddCmd(),
 		newListCmd(),
 		newPathCmd(),
+		newRmCmd(),
 	)
 	return cmd
 }

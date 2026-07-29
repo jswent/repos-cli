@@ -1,0 +1,37 @@
+mkdir seed
+cd seed
+exec git init -q
+exec git commit -q --allow-empty -m init
+cd $WORK
+exec git clone -q --bare seed remotes/alice/gone.git
+exec repos add file://$WORK/remotes/alice/gone.git
+
+# refuse silently-destructive: prompt defaults to no
+stdin no.txt
+exec repos rm alice/gone
+stdout 'aborted'
+exists $WORK/home/Repos/alice/gone
+
+# confirmed removal deletes repo and empty owner dir
+stdin yes.txt
+exec repos rm alice/gone
+stdout 'removed'
+! exists $WORK/home/Repos/alice/gone
+! exists $WORK/home/Repos/alice
+
+# --force skips the prompt; dirty tree still warns
+exec repos add file://$WORK/remotes/alice/gone.git
+cp junk.txt $WORK/home/Repos/alice/gone/junk.txt
+exec repos rm --force alice/gone
+stderr 'uncommitted changes'
+! exists $WORK/home/Repos/alice/gone
+
+! exec repos rm nobody/nothing
+stderr 'not found|no such|does not exist|file'
+
+-- yes.txt --
+y
+-- no.txt --
+n
+-- junk.txt --
+dirty
