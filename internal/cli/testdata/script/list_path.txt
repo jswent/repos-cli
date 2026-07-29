@@ -1,0 +1,28 @@
+# two seeded repos
+mkdir seed
+cd seed
+exec git init -q
+exec git commit -q --allow-empty -m init
+cd $WORK
+exec git clone -q --bare seed remotes/alice/web.git
+exec git clone -q --bare seed remotes/bob/web.git
+exec repos add file://$WORK/remotes/alice/web.git
+exec repos add file://$WORK/remotes/bob/web.git
+
+exec repos list
+stdout 'alice/web'
+stdout 'bob/web'
+
+exec repos list -v
+stdout 'alice/web\s+file://.*alice/web.git'
+
+exec repos path alice/web
+stdout 'home/Repos/alice/web'
+
+! exec repos path web
+stderr 'ambiguous'
+stderr 'alice/web'
+stderr 'bob/web'
+
+! exec repos path ghost
+stderr 'not found|no such|does not exist|file'
