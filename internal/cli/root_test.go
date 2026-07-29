@@ -15,8 +15,8 @@ func TestRootVersion(t *testing.T) {
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if !strings.Contains(out.String(), "dev") {
-		t.Errorf("version output = %q, want to contain %q", out.String(), "dev")
+	if !strings.Contains(out.String(), "repos version dev") {
+		t.Errorf("version output = %q, want to contain %q", out.String(), "repos version dev")
 	}
 }
 

@@ -1,3 +1,4 @@
+// Command repos clones and manages git repositories under a standard directory layout.
 package main
 
 import (

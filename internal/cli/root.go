@@ -36,6 +36,8 @@ func (u *usageError) Error() string { return u.err.Error() }
 func (u *usageError) Unwrap() error { return u.err }
 
 // exactArgs is cobra.ExactArgs but classified as a usage error.
+//
+//nolint:unused // wired up by subcommands in later tasks
 func exactArgs(n int) cobra.PositionalArgs {
 	return func(_ *cobra.Command, args []string) error {
 		if len(args) != n {
