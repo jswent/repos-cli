@@ -1,0 +1,16 @@
+# unknown alias prefix: exit 1, lists known aliases
+! exec repos add nosuch:jswent/demo
+stderr 'unknown host alias "nosuch"'
+stderr 'github'
+
+# --host combined with a full URL is a usage error
+! exec repos add --host github https://github.com/o/r
+stderr 'cannot be combined'
+
+# malformed input
+! exec repos add just-a-word
+stderr 'expected owner/repo'
+
+# missing argument
+! exec repos add
+stderr 'accepts 1 arg'

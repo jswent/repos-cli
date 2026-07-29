@@ -1,0 +1,20 @@
+# seed a bare "remote" with one commit
+mkdir seed
+cd seed
+exec git init -q
+exec git commit -q --allow-empty -m init
+cd $WORK
+exec git clone -q --bare seed remotes/jswent/demo.git
+
+# direct file:// URL clone lands in <root>/<owner>/<repo>
+exec repos add file://$WORK/remotes/jswent/demo.git
+stdout 'home/Repos/jswent/demo'
+exists $WORK/home/Repos/jswent/demo/.git
+
+# config was auto-created on first run
+exists $WORK/home/.config/repos/config.toml
+
+# re-adding is a no-op that reports the origin
+exec repos add file://$WORK/remotes/jswent/demo.git
+stdout 'already cloned'
+stdout 'remotes/jswent/demo.git'
