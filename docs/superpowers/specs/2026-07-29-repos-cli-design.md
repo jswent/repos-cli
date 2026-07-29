@@ -79,6 +79,7 @@ Constraints:
 | `git@host:owner/repo[.git]` | Direct clone (scp-style SSH) |
 | `ssh://git@host/owner/repo[.git]` | Direct clone |
 | `https://host/owner/repo[.git]` | Direct clone over HTTPS, URL used as given |
+| `file:///path/to/owner/repo[.git]` | Direct clone; owner/repo derived from the last two path segments (local mirrors, hermetic tests) |
 
 Destination is always `<root>/<owner>/<repo>`, derived from owner/repo — never
 from the host.
@@ -137,7 +138,8 @@ rcd() { cd "$(repos path "$1")" || return }
 
 ## `rm`
 
-Show the resolved path; warn if the working tree is dirty
+Accepts the same name forms as `path` (`owner/repo`, or bare `repo` if
+unique). Show the resolved path; warn if the working tree is dirty
 (`git status --porcelain`) or has commits not present on any remote-tracking
 branch; prompt for confirmation; delete the directory. `--force` skips the
 prompt (warnings still print). Empty leftover `<owner>` directories are
@@ -159,17 +161,20 @@ Config writes are atomic (write temp file, rename).
 ## Implementation
 
 - **Language:** Go, single static binary.
-- **Dependencies:** `spf13/cobra` (commands/flags), `charmbracelet/bubbletea`
-  + `lipgloss` (config TUI), `BurntSushi/toml`. Git via `os/exec` only.
+- **Dependencies:** `spf13/cobra` (commands/flags), bubbletea v2 + lipgloss v2
+  (`charm.land/bubbletea/v2`, `charm.land/lipgloss/v2`) for the config TUI,
+  `pelletier/go-toml/v2` (strict decoding catches config typos),
+  `golang.org/x/term` (TTY detection). Git via `os/exec` only.
 - **Layout:**
-  - `cmd/` — cobra command definitions, thin.
+  - `cmd/repos/main.go` — entry point, ~5 lines.
+  - `internal/cli` — cobra command definitions, thin.
   - `internal/config` — load/save/validate, defaults, atomic writes.
   - `internal/giturl` — parse all input forms into canonical
     `{host, owner, repo, protocol, sshUser}`; pure functions.
   - `internal/resolve` — priority iteration; probing behind a `Prober`
     interface for testability. Failure classification lives here.
-  - `internal/git` — thin `os/exec` wrappers: `LsRemote`, `Clone`, `OriginURL`,
-    `IsDirty`, `HasUnpushed`.
+  - `internal/git` — thin `os/exec` wrappers: `Probe` (ls-remote), `Clone`,
+    `OriginURL`, `IsDirty`, `HasUnpushed`.
   - `internal/tui` — the reorder model.
 
 ## Error Handling
