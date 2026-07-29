@@ -31,6 +31,8 @@ func TestParse(t *testing.T) {
 		{"empty repo", "owner/", Input{}, "expected"},
 		{"invalid alias chars", "For.ge:o", Input{}, "expected"},
 		{"alias missing repo", "forge:justowner", Input{}, "owner/repo"},
+		{"file url empty owner segment", "file:///a//b", Input{}, "owner/repo"},
+		{"leading colon", ":o/r", Input{}, "expected"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

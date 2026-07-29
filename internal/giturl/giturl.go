@@ -38,7 +38,7 @@ func Parse(raw string) (Input, error) {
 			return parseURL(raw)
 		}
 	}
-	if i := strings.Index(raw, ":"); i > 0 {
+	if i := strings.Index(raw, ":"); i >= 0 {
 		prefix, rest := raw[:i], raw[i+1:]
 		// Spec rule: @ or a dot before the colon means scp-style; a bare
 		// word must be a configured alias (checked later by the caller).
@@ -72,10 +72,13 @@ func parseURL(raw string) (Input, error) {
 	}
 	segs := strings.Split(strings.Trim(u.Path, "/"), "/")
 	if u.Scheme == "file" {
-		if len(segs) < 2 || segs[len(segs)-1] == "" {
+		if len(segs) < 2 {
 			return Input{}, fmt.Errorf("parsing %q: need at least owner/repo path segments", raw)
 		}
 		segs = segs[len(segs)-2:]
+		if segs[0] == "" || segs[1] == "" {
+			return Input{}, fmt.Errorf("parsing %q: need at least owner/repo path segments", raw)
+		}
 	} else if len(segs) != 2 || segs[0] == "" || segs[1] == "" {
 		return Input{}, fmt.Errorf("parsing %q: path must be owner/repo", raw)
 	}
