@@ -48,9 +48,24 @@ func runAdd(cmd *cobra.Command, raw, hostFlag string) error {
 	if err != nil {
 		return &usageError{err}
 	}
+	// Validate the invocation itself before touching the filesystem or the
+	// network, so a malformed command fails even when the destination is
+	// already cloned.
+	if in.Kind == giturl.Direct && hostFlag != "" {
+		return &usageError{errors.New("--host cannot be combined with a full URL")}
+	}
 	cfg, _, err := loadConfig()
 	if err != nil {
 		return err
+	}
+	// aliasHost is meaningful only for Kind == Alias; resolving it here keeps
+	// unknown-alias and alias/--host conflicts ahead of the destination check.
+	var aliasHost config.Host
+	if in.Kind == giturl.Alias {
+		aliasHost, err = hostForAlias(cfg, in.Alias, hostFlag)
+		if err != nil {
+			return err
+		}
 	}
 	root, err := cfg.RootDir()
 	if err != nil {
@@ -62,16 +77,20 @@ func runAdd(cmd *cobra.Command, raw, hostFlag string) error {
 	}
 
 	dest := filepath.Join(root, in.Owner, in.Repo)
-	if _, statErr := os.Stat(dest); statErr == nil {
+	_, statErr := os.Stat(dest)
+	switch {
+	case statErr == nil:
 		origin, oerr := gc.OriginURL(dest)
 		if oerr != nil {
 			origin = "unknown"
 		}
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "already cloned: %s (origin: %s)\n", dest, origin)
 		return nil
+	case !errors.Is(statErr, os.ErrNotExist):
+		return fmt.Errorf("checking %s: %w", dest, statErr)
 	}
 
-	cloneURL, err := cloneURLFor(cmd, cfg, gc, in, hostFlag)
+	cloneURL, err := cloneURLFor(cmd, cfg, gc, in, aliasHost, hostFlag)
 	if err != nil {
 		return err
 	}
@@ -83,26 +102,39 @@ func runAdd(cmd *cobra.Command, raw, hostFlag string) error {
 	return nil
 }
 
+// hostForAlias resolves an alias prefix against the configured hosts and
+// rejects a --host flag naming a different host. It depends only on the input
+// and the config, so it is safe to call before any filesystem or network work.
+func hostForAlias(cfg *config.Config, alias, hostFlag string) (config.Host, error) {
+	h, ok := cfg.HostByAlias(alias)
+	if !ok {
+		return config.Host{}, fmt.Errorf("unknown host alias %q (%s)", alias, knownAliases(cfg))
+	}
+	if hostFlag != "" && hostFlag != h.Name && hostFlag != h.Host {
+		return config.Host{}, &usageError{fmt.Errorf("alias prefix %q conflicts with --host %q", alias, hostFlag)}
+	}
+	return h, nil
+}
+
+// knownAliases renders the configured aliases for use in an error message.
+func knownAliases(cfg *config.Config) string {
+	names := cfg.AliasNames()
+	if len(names) == 0 {
+		return "none configured; add one with 'repos config add-host'"
+	}
+	return "known aliases: " + strings.Join(names, ", ")
+}
+
 // cloneURLFor determines the URL to clone from, resolving across configured
 // hosts when the input is a bare owner/repo shorthand and no --host was given.
-func cloneURLFor(cmd *cobra.Command, cfg *config.Config, gc *git.Client, in giturl.Input, hostFlag string) (string, error) {
+// Invocation validity is assumed to have been checked by the caller.
+func cloneURLFor(cmd *cobra.Command, cfg *config.Config, gc *git.Client, in giturl.Input, aliasHost config.Host, hostFlag string) (string, error) {
 	switch {
 	case in.Kind == giturl.Direct:
-		if hostFlag != "" {
-			return "", &usageError{errors.New("--host cannot be combined with a full URL")}
-		}
 		return in.CloneURL, nil
 
 	case in.Kind == giturl.Alias:
-		h, ok := cfg.HostByAlias(in.Alias)
-		if !ok {
-			return "", fmt.Errorf("unknown host alias %q (known aliases: %s)",
-				in.Alias, strings.Join(cfg.AliasNames(), ", "))
-		}
-		if hostFlag != "" && hostFlag != h.Name && hostFlag != h.Host {
-			return "", &usageError{fmt.Errorf("alias prefix %q conflicts with --host %q", in.Alias, hostFlag)}
-		}
-		return giturl.URLFor(h.Protocol, h.Host, h.User(), in.Owner, in.Repo), nil
+		return giturl.URLFor(aliasHost.Protocol, aliasHost.Host, aliasHost.User(), in.Owner, in.Repo), nil
 
 	case hostFlag != "":
 		h, ok := cfg.HostFor(hostFlag)

@@ -18,3 +18,16 @@ exists $WORK/home/.config/repos/config.toml
 exec repos add file://$WORK/remotes/jswent/demo.git
 stdout 'already cloned'
 stdout 'remotes/jswent/demo.git'
+
+# an existing destination does not excuse a malformed invocation
+! exec repos add --host github file://$WORK/remotes/jswent/demo.git
+stderr 'cannot be combined'
+! stdout 'already cloned'
+
+! exec repos add nosuch:jswent/demo
+stderr 'unknown host alias "nosuch"'
+! stdout 'already cloned'
+
+! exec repos add --host gitlab github:jswent/demo
+stderr 'conflicts with --host'
+! stdout 'already cloned'
