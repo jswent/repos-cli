@@ -18,6 +18,7 @@ resolves shorthand names against an ordered list of git hosts.
     repos list -v                                    # cloned repos with origins
     repos path repos-cli                             # print a repo's path
     repos rm jswent/old-thing                        # delete a clone (confirms; warns if dirty)
+    repos rm --force jswent/old-thing                # skip the confirmation prompt (-f)
 
 ## Hosts
 
@@ -26,7 +27,9 @@ resolves shorthand names against an ordered list of git hosts.
     repos config add-host forge.stech-intra.net --name forge
     repos config remove-host forge
 
-Config lives at `~/.config/repos/config.toml`; host order in the file IS the
+Config lives at `~/.config/repos/config.toml`, or
+`$XDG_CONFIG_HOME/repos/config.toml` when `XDG_CONFIG_HOME` is set. It is
+created with defaults on first run. Host order in the file IS the
 resolution priority. Shorthand names probe each host with `git ls-remote`
 (5s timeout, `probe_timeout_seconds` to change) and clone from the first hit.
 

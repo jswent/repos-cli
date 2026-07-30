@@ -135,15 +135,21 @@ func runConfigRemoveHost(cmd *cobra.Command, target string) error {
 	if err != nil {
 		return err
 	}
-	for i, h := range cfg.Hosts {
-		if h.Name == target || h.Host == target {
+	h, ok := cfg.HostFor(target)
+	if !ok {
+		return fmt.Errorf("no configured host matches %q", target)
+	}
+	// Aliases are unique (Validate enforces it), so the first Name match is
+	// the host HostFor returned.
+	for i := range cfg.Hosts {
+		if cfg.Hosts[i].Name == h.Name {
 			cfg.Hosts = append(cfg.Hosts[:i], cfg.Hosts[i+1:]...)
-			if err := cfg.Save(path); err != nil {
-				return err
-			}
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "removed %s (%s)\n", h.Name, h.Host)
-			return nil
+			break
 		}
 	}
-	return fmt.Errorf("no configured host matches %q", target)
+	if err := cfg.Save(path); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "removed %s (%s)\n", h.Name, h.Host)
+	return nil
 }
