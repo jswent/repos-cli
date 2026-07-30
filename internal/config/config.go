@@ -129,6 +129,13 @@ func (c *Config) Save(path string) error {
 
 var nameRE = regexp.MustCompile(`^[a-z0-9_-]+$`)
 
+// ValidAlias reports whether name satisfies the alias syntax rules enforced
+// by Validate, letting callers pre-check a candidate alias (e.g. one derived
+// from a hostname) before it reaches Validate's generic error message.
+func ValidAlias(name string) bool {
+	return nameRE.MatchString(name)
+}
+
 // Validate checks that all configured hosts have well-formed, unique aliases
 // and hostnames and a supported protocol.
 func (c *Config) Validate() error {

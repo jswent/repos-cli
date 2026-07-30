@@ -69,6 +69,9 @@ func runConfigAddHost(cmd *cobra.Command, hostname, name, protocol string) error
 	}
 	if name == "" {
 		label := strings.SplitN(hostname, ".", 2)[0]
+		if !config.ValidAlias(label) {
+			return fmt.Errorf("derived alias %q from hostname is not a valid alias (must match [a-z0-9_-]+); pass --name", label)
+		}
 		if _, taken := cfg.HostByAlias(label); taken {
 			return fmt.Errorf("derived alias %q is already in use; pass --name", label)
 		}

@@ -44,3 +44,9 @@ stdout 'insecure\s+insecure.example.com\s+https'
 
 ! exec repos config add-host x.example.com --protocol gopher
 stderr 'protocol'
+
+# derived alias with invalid characters gets actionable guidance, not the
+# generic Validate() message
+! exec repos config add-host Forge.example.com
+stderr 'derived alias'
+stderr 'name'
