@@ -29,6 +29,16 @@ stderr 'uncommitted changes'
 ! exec repos rm nobody/nothing
 stderr 'not found|no such|does not exist|file'
 
+# path traversal: an owner/repo arg must not resolve outside the root
+mkdir outside/victim-repo
+cd outside/victim-repo
+exec git init -q
+exec git commit -q --allow-empty -m victim
+cd $WORK
+! exec repos rm --force ../../outside/victim-repo
+stderr 'escapes'
+exists $WORK/outside/victim-repo/.git
+
 -- yes.txt --
 y
 -- no.txt --

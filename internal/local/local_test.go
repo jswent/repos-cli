@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -87,5 +88,35 @@ func TestPath(t *testing.T) {
 	}
 	if _, err := Path(root, "alice/ghost"); err == nil {
 		t.Error("missing owner/repo must error")
+	}
+}
+
+func TestPathRejectsEscape(t *testing.T) {
+	root := fixture(t, "alice/web")
+
+	// sanity: a legitimate owner/repo still resolves.
+	if p, err := Path(root, "alice/web"); err != nil || p != filepath.Join(root, "alice/web") {
+		t.Fatalf("sanity exact: %q, %v", p, err)
+	}
+
+	cases := []string{
+		"../x",
+		"a/../../x",
+		"../../outside/victim",
+		"../alice/web",
+		"alice/../../escape",
+	}
+	for _, arg := range cases {
+		_, err := Path(root, arg)
+		if err == nil {
+			t.Errorf("Path(%q) = nil error, want escape error", arg)
+			continue
+		}
+		if !strings.Contains(err.Error(), "escapes") {
+			t.Errorf("Path(%q) error = %q, want it to mention escaping", arg, err.Error())
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			t.Errorf("Path(%q) error = %q, must not be confusable with a not-found error", arg, err.Error())
+		}
 	}
 }

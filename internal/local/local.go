@@ -73,10 +73,19 @@ func (e *AmbiguousError) Error() string {
 // it is treated as an exact owner/repo pair, which must contain .git. If
 // arg is a bare name it is resolved against all repos under root and must
 // match exactly one; multiple matches return an *AmbiguousError. No match
-// returns an error wrapping os.ErrNotExist.
+// returns an error wrapping os.ErrNotExist. arg must resolve to a path
+// strictly inside root; anything that escapes (e.g. via "..") is rejected
+// before it is ever stat'd.
 func Path(root, arg string) (string, error) {
 	if strings.Contains(arg, "/") {
-		p := filepath.Join(root, arg)
+		rootAbs, err := filepath.Abs(root)
+		if err != nil {
+			return "", fmt.Errorf("local: resolve root %s: %w", root, err)
+		}
+		p := filepath.Join(rootAbs, arg)
+		if p != rootAbs && !strings.HasPrefix(p, rootAbs+string(filepath.Separator)) {
+			return "", fmt.Errorf("local: %s: escapes repository root", arg)
+		}
 		if _, err := os.Stat(filepath.Join(p, ".git")); err != nil {
 			return "", fmt.Errorf("local: %s: %w", arg, os.ErrNotExist)
 		}
