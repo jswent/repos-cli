@@ -28,7 +28,7 @@ func List(root string) ([]Repo, error) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("local: read root %s: %w", root, err)
+		return nil, fmt.Errorf("reading repository root %s: %w", root, err)
 	}
 
 	var repos []Repo
@@ -69,32 +69,56 @@ func (e *AmbiguousError) Error() string {
 	return fmt.Sprintf("%q is ambiguous; candidates: %s", e.Name, strings.Join(e.Candidates, ", "))
 }
 
-// Path resolves arg to a repository path under root. If arg contains a "/"
-// it is treated as an exact owner/repo pair, which must contain .git. If
-// arg is a bare name it is resolved against all repos under root and must
-// match exactly one; multiple matches return an *AmbiguousError. No match
-// returns an error wrapping os.ErrNotExist. arg must resolve to a path
-// strictly inside root; anything that escapes (e.g. via "..") is rejected
-// before it is ever stat'd.
+// NotFoundError reports that an argument matched no repository under root.
+// It unwraps to os.ErrNotExist so callers can still use errors.Is, without
+// os.ErrNotExist's "file does not exist" wording leaking into the message.
+type NotFoundError struct {
+	Arg  string
+	Root string
+}
+
+// Error implements the error interface.
+func (e *NotFoundError) Error() string {
+	return fmt.Sprintf("%q not found under %s", e.Arg, e.Root)
+}
+
+// Unwrap makes errors.Is(err, os.ErrNotExist) report true.
+func (e *NotFoundError) Unwrap() error { return os.ErrNotExist }
+
+// Under reports whether path lies strictly inside root. Both are compared
+// lexically, so a path built with filepath.Join (which cleans "..") cannot
+// smuggle an escape past it; root itself is not "inside" root.
+func Under(root, path string) bool {
+	sep := string(filepath.Separator)
+	root = filepath.Clean(root)
+	if !strings.HasSuffix(root, sep) {
+		root += sep
+	}
+	return strings.HasPrefix(path, root)
+}
+
+// Path resolves arg to a repository path under root, which must be absolute
+// (config.RootDir returns one). If arg contains a "/" it is treated as an
+// exact owner/repo pair, which must contain .git. If arg is a bare name it is
+// resolved against all repos under root and must match exactly one; multiple
+// matches return an *AmbiguousError. No match returns a *NotFoundError, which
+// wraps os.ErrNotExist. arg must resolve to a path strictly inside root;
+// anything that escapes (e.g. via "..") is rejected before it is ever stat'd.
 func Path(root, arg string) (string, error) {
 	if strings.Contains(arg, "/") {
-		rootAbs, err := filepath.Abs(root)
-		if err != nil {
-			return "", fmt.Errorf("local: resolve root %s: %w", root, err)
-		}
-		p := filepath.Join(rootAbs, arg)
-		if p != rootAbs && !strings.HasPrefix(p, rootAbs+string(filepath.Separator)) {
-			return "", fmt.Errorf("local: %s: escapes repository root", arg)
+		p := filepath.Join(root, arg)
+		if !Under(root, p) {
+			return "", fmt.Errorf("%s: escapes repository root", arg)
 		}
 		if _, err := os.Stat(filepath.Join(p, ".git")); err != nil {
-			return "", fmt.Errorf("local: %s: %w", arg, os.ErrNotExist)
+			return "", &NotFoundError{Arg: arg, Root: root}
 		}
 		return p, nil
 	}
 
 	repos, err := List(root)
 	if err != nil {
-		return "", fmt.Errorf("local: resolve %s: %w", arg, err)
+		return "", fmt.Errorf("resolving %s: %w", arg, err)
 	}
 
 	var matches []Repo
@@ -106,7 +130,7 @@ func Path(root, arg string) (string, error) {
 
 	switch len(matches) {
 	case 0:
-		return "", fmt.Errorf("local: %s: %w", arg, os.ErrNotExist)
+		return "", &NotFoundError{Arg: arg, Root: root}
 	case 1:
 		return matches[0].Path, nil
 	default:

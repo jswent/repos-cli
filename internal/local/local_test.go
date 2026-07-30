@@ -91,6 +91,50 @@ func TestPath(t *testing.T) {
 	}
 }
 
+func TestPathNotFoundMessage(t *testing.T) {
+	root := fixture(t, "alice/web")
+
+	for _, arg := range []string{"ghost", "alice/ghost"} {
+		_, err := Path(root, arg)
+		if err == nil {
+			t.Fatalf("Path(%q) = nil error", arg)
+		}
+		msg := err.Error()
+		if !strings.Contains(msg, "not found") {
+			t.Errorf("Path(%q) error = %q, want it to say %q", arg, msg, "not found")
+		}
+		if strings.Contains(msg, "local:") || strings.Contains(msg, "file does not exist") {
+			t.Errorf("Path(%q) error = %q, must not leak the package name or file wording", arg, msg)
+		}
+		if !strings.Contains(msg, root) {
+			t.Errorf("Path(%q) error = %q, want it to name the root %q", arg, msg, root)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("Path(%q) error = %q, must still wrap os.ErrNotExist", arg, msg)
+		}
+	}
+}
+
+func TestUnder(t *testing.T) {
+	sep := string(filepath.Separator)
+	in := []struct {
+		root, path string
+		want       bool
+	}{
+		{sep + "a", sep + "a" + sep + "b", true},
+		{sep + "a" + sep, sep + "a" + sep + "b", true},
+		{sep + "a", sep + "a", false},
+		{sep + "a", sep + "ab", false},
+		{sep, sep + "a", true},
+		{sep + "a", sep + "b", false},
+	}
+	for _, c := range in {
+		if got := Under(c.root, c.path); got != c.want {
+			t.Errorf("Under(%q, %q) = %v, want %v", c.root, c.path, got, c.want)
+		}
+	}
+}
+
 func TestPathRejectsEscape(t *testing.T) {
 	root := fixture(t, "alice/web")
 

@@ -106,6 +106,26 @@ func TestRootDirExpandsTilde(t *testing.T) {
 	}
 }
 
+func TestRootDirAbsolutizes(t *testing.T) {
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range []string{"repos", "./repos", "../repos", "a/../repos"} {
+		cfg := &Config{Root: root}
+		got, err := cfg.RootDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !filepath.IsAbs(got) {
+			t.Errorf("RootDir() for %q = %q, want an absolute path", root, got)
+		}
+		if want := filepath.Join(wd, root); got != want {
+			t.Errorf("RootDir() for %q = %q, want %q", root, got, want)
+		}
+	}
+}
+
 func TestHostLookups(t *testing.T) {
 	cfg := &Config{Hosts: []Host{
 		{Name: "github", Host: "github.com", Protocol: "ssh"},

@@ -25,4 +25,5 @@ stderr 'alice/web'
 stderr 'bob/web'
 
 ! exec repos path ghost
-stderr 'not found|no such|does not exist|file'
+stderr '"ghost" not found under .*home/Repos'
+! stderr 'local:'

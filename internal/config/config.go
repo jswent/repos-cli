@@ -163,7 +163,9 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// RootDir returns Root with ~ expanded.
+// RootDir returns Root with ~ expanded, as a cleaned absolute path. Callers
+// join owner/repo onto it and compare the result against it for containment,
+// which only holds if the root itself is absolute.
 func (c *Config) RootDir() (string, error) {
 	root := c.Root
 	if root == "~" || strings.HasPrefix(root, "~/") {
@@ -173,7 +175,11 @@ func (c *Config) RootDir() (string, error) {
 		}
 		root = filepath.Join(home, strings.TrimPrefix(root, "~"))
 	}
-	return root, nil
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("resolving root %s: %w", root, err)
+	}
+	return abs, nil
 }
 
 // HostByAlias looks up a host by its configured alias (Name) only.
