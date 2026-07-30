@@ -2,12 +2,16 @@ package cli
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"text/tabwriter"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/jswent/repos-cli/internal/config"
+	"github.com/jswent/repos-cli/internal/tui"
 )
 
 func newConfigCmd() *cobra.Command {
@@ -16,8 +20,10 @@ func newConfigCmd() *cobra.Command {
 		Short: "View and edit host resolution priority",
 		Args:  exactArgs(0),
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// Task 11 replaces this with the TTY-gated TUI.
-			return runConfigList(cmd)
+			if !term.IsTerminal(int(os.Stdout.Fd())) || !term.IsTerminal(int(os.Stdin.Fd())) {
+				return runConfigList(cmd)
+			}
+			return runConfigTUI(cmd)
 		},
 	}
 	cmd.AddCommand(newConfigListCmd(), newConfigAddHostCmd(), newConfigRemoveHostCmd())
@@ -45,6 +51,31 @@ func runConfigList(cmd *cobra.Command) error {
 		_, _ = fmt.Fprintf(w, "%d.\t%s\t%s\t%s\n", i+1, h.Name, h.Host, h.Protocol)
 	}
 	return w.Flush()
+}
+
+func runConfigTUI(cmd *cobra.Command) error {
+	cfg, path, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	final, err := tea.NewProgram(tui.NewHostsModel(cfg.Hosts)).Run()
+	if err != nil {
+		return fmt.Errorf("running config editor: %w", err)
+	}
+	m, ok := final.(tui.HostsModel)
+	if !ok || !m.Saved() {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "no changes saved")
+		return nil
+	}
+	cfg.Hosts = m.Hosts()
+	if err := cfg.Validate(); err != nil {
+		return err
+	}
+	if err := cfg.Save(path); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintln(cmd.OutOrStdout(), "saved")
+	return nil
 }
 
 func newConfigAddHostCmd() *cobra.Command {
