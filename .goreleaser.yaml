@@ -1,0 +1,16 @@
+version: 2
+project_name: repos
+builds:
+  - main: ./cmd/repos
+    binary: repos
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    ldflags:
+      - -s -w -X github.com/jswent/repos-cli/internal/cli.version={{.Version}}
+archives:
+  - formats: [tar.gz]
+checksum:
+  name_template: checksums.txt
+changelog:
+  use: github-native
