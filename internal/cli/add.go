@@ -13,6 +13,7 @@ import (
 	"github.com/jswent/repos-cli/internal/config"
 	"github.com/jswent/repos-cli/internal/git"
 	"github.com/jswent/repos-cli/internal/giturl"
+	"github.com/jswent/repos-cli/internal/local"
 	"github.com/jswent/repos-cli/internal/resolve"
 )
 
@@ -76,7 +77,13 @@ func runAdd(cmd *cobra.Command, raw, hostFlag string) error {
 		return err
 	}
 
+	// giturl.Parse already rejects "."/".." and separators in owner and repo,
+	// but the destination is about to be written to: verify containment here
+	// too rather than trusting a single layer.
 	dest := filepath.Join(root, in.Owner, in.Repo)
+	if !local.Under(root, dest) {
+		return fmt.Errorf("%s/%s: escapes repository root %s", in.Owner, in.Repo, root)
+	}
 	_, statErr := os.Stat(dest)
 	switch {
 	case statErr == nil:

@@ -31,3 +31,19 @@ stderr 'unknown host alias "nosuch"'
 ! exec repos add --host gitlab github:jswent/demo
 stderr 'conflicts with --host'
 ! stdout 'already cloned'
+
+# path traversal: a ".." owner segment must not clone outside the root
+exec git clone -q --bare seed mirrors/demo.git
+mkdir mirrors/jswent
+! exec repos add file://$WORK/mirrors/jswent/../demo.git
+stderr 'must not be'
+! exists $WORK/home/demo
+! exists $WORK/home/demo.git
+
+# ... nor may it name the root itself
+! exec repos add jswent/..
+stderr 'must not be'
+! stdout 'already cloned'
+! exec repos add ../demo
+stderr 'must not be'
+! exists $WORK/home/demo

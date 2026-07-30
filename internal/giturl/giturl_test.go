@@ -33,6 +33,22 @@ func TestParse(t *testing.T) {
 		{"alias missing repo", "forge:justowner", Input{}, "owner/repo"},
 		{"file url empty owner segment", "file:///a//b", Input{}, "owner/repo"},
 		{"leading colon", ":o/r", Input{}, "expected"},
+		// Owner and repo become directory names: reject anything that could
+		// walk out of (or alias) the repository root.
+		{"file url dotdot owner", "file:///m/o/../r.git", Input{}, `must not be`},
+		{"file url dotdot repo", "file:///m/o/..", Input{}, `must not be`},
+		{"file url dot owner", "file:///m/./r.git", Input{}, `must not be`},
+		{"file url repo is .git only", "file:///m/o/.git", Input{}, `must not be`},
+		{"file url encoded dotdot", "file:///m/o%2f..%2fr.git", Input{}, `must not be`},
+		{"shorthand dotdot repo", "jswent/..", Input{}, `must not be`},
+		{"shorthand dotdot owner", "../x", Input{}, `must not be`},
+		{"shorthand dot owner", "./x", Input{}, `must not be`},
+		{"scp dotdot owner", "git@host:../r", Input{}, `must not be`},
+		{"scp dotdot repo", "git@host:o/..", Input{}, `must not be`},
+		{"https dotdot owner", "https://h/../r", Input{}, `must not be`},
+		{"alias dotdot owner", "forge:../r", Input{}, `must not be`},
+		{"alias dotdot repo", "forge:o/..", Input{}, `must not be`},
+		{"ssh url dotdot owner", "ssh://git@h/../r.git", Input{}, `must not be`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
