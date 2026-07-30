@@ -73,11 +73,67 @@ func TestResolveNotFoundAggregates(t *testing.T) {
 		t.Fatalf("attempts = %d", len(nfe.Attempts))
 	}
 	msg := err.Error()
-	for _, want := range []string{"o/r", "github.com", "not found", "forge.example.com", "timed out"} {
+	// The probed URL is part of the message: a wrong ssh_user or protocol is
+	// otherwise invisible in the failure output.
+	for _, want := range []string{
+		"o/r",
+		"github (github.com) git@github.com:o/r.git: not found",
+		"forge (forge.example.com) git@forge.example.com:o/r.git: timed out",
+	} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error %q missing %q", msg, want)
 		}
 	}
+}
+
+func TestResolveCancelledBeforeAnyProbe(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	p := &fakeProber{}
+
+	_, _, err := Resolve(ctx, p, hosts, "o", "r", time.Second)
+	if err == nil {
+		t.Fatal("cancelled context must produce an error")
+	}
+	if len(p.calls) != 0 {
+		t.Errorf("cancelled before starting, want 0 probes, got %v", p.calls)
+	}
+	var nfe *NotFoundError
+	if errors.As(err, &nfe) {
+		t.Errorf("cancellation must not be reported as not-found: %v", err)
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("error %v does not wrap context.Canceled", err)
+	}
+	if !strings.Contains(err.Error(), "cancelled") {
+		t.Errorf("error %q should say it was cancelled", err)
+	}
+}
+
+func TestResolveCancelledMidProbe(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	p := &cancellingProber{cancel: cancel}
+
+	_, _, err := Resolve(ctx, p, hosts, "o", "r", time.Second)
+	if p.calls != 1 {
+		t.Errorf("want exactly 1 probe before the cancel takes effect, got %d", p.calls)
+	}
+	if !errors.Is(err, context.Canceled) || !strings.Contains(err.Error(), "cancelled") {
+		t.Errorf("got %v, want a cancellation error", err)
+	}
+}
+
+// cancellingProber cancels the context from inside the first probe, standing
+// in for a Ctrl-C landing while git ls-remote is running.
+type cancellingProber struct {
+	cancel context.CancelFunc
+	calls  int
+}
+
+func (c *cancellingProber) Probe(_ context.Context, _ string, _ time.Duration) git.ProbeResult {
+	c.calls++
+	c.cancel()
+	return git.ProbeResult{Status: git.StatusNotFound}
 }
 
 func TestResolveNoHosts(t *testing.T) {

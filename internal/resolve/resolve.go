@@ -39,30 +39,39 @@ func (e *NotFoundError) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s/%s not found on any configured host:", e.Owner, e.Repo)
 	for _, a := range e.Attempts {
-		fmt.Fprintf(&b, "\n  %s (%s): %s", a.Host.Name, a.Host.Host, a.Result.Describe())
+		// The probed URL makes a wrong ssh_user or protocol obvious.
+		fmt.Fprintf(&b, "\n  %s (%s) %s: %s", a.Host.Name, a.Host.Host, a.URL, a.Result.Describe())
 	}
 	return b.String()
 }
 
 // Resolve probes hosts in priority order (slice order); the first host that
 // reports the repository as found wins and its host and clone URL are
-// returned. If ctx is cancelled, probing stops early. If no host has the
-// repository, Resolve returns a *NotFoundError aggregating every attempt.
+// returned. If ctx is cancelled, probing stops before the next host and
+// Resolve reports the cancellation (wrapping ctx.Err()) rather than claiming
+// the repository does not exist. If no host has the repository, Resolve
+// returns a *NotFoundError aggregating every attempt.
 func Resolve(ctx context.Context, p Prober, hosts []config.Host, owner, repo string, timeout time.Duration) (config.Host, string, error) {
 	if len(hosts) == 0 {
 		return config.Host{}, "", errors.New("no hosts configured; add one with 'repos config add-host'")
 	}
+	cancelled := func() error { return fmt.Errorf("resolution cancelled: %w", ctx.Err()) }
 	attempts := make([]Attempt, 0, len(hosts))
 	for _, h := range hosts {
+		if ctx.Err() != nil {
+			return config.Host{}, "", cancelled()
+		}
 		url := giturl.URLFor(h.Protocol, h.Host, h.User(), owner, repo)
 		res := p.Probe(ctx, url, timeout)
 		if res.Status == git.StatusFound {
 			return h, url, nil
 		}
 		attempts = append(attempts, Attempt{Host: h, URL: url, Result: res})
-		if ctx.Err() != nil {
-			break
-		}
+	}
+	// Cancellation during the final probe would otherwise be reported as a
+	// genuine "not found on any host".
+	if ctx.Err() != nil {
+		return config.Host{}, "", cancelled()
 	}
 	return config.Host{}, "", &NotFoundError{Owner: owner, Repo: repo, Attempts: attempts}
 }
