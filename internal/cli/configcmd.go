@@ -1,0 +1,115 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/spf13/cobra"
+
+	"github.com/jswent/repos-cli/internal/config"
+)
+
+func newConfigCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "config",
+		Short: "View and edit host resolution priority",
+		Args:  exactArgs(0),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			// Task 11 replaces this with the TTY-gated TUI.
+			return runConfigList(cmd)
+		},
+	}
+	cmd.AddCommand(newConfigListCmd(), newConfigAddHostCmd(), newConfigRemoveHostCmd())
+	return cmd
+}
+
+func newConfigListCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "list",
+		Short: "Print hosts in resolution order",
+		Args:  exactArgs(0),
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return runConfigList(cmd)
+		},
+	}
+}
+
+func runConfigList(cmd *cobra.Command) error {
+	cfg, _, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	w := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
+	for i, h := range cfg.Hosts {
+		_, _ = fmt.Fprintf(w, "%d.\t%s\t%s\t%s\n", i+1, h.Name, h.Host, h.Protocol)
+	}
+	return w.Flush()
+}
+
+func newConfigAddHostCmd() *cobra.Command {
+	var name, protocol string
+	cmd := &cobra.Command{
+		Use:   "add-host <hostname>",
+		Short: "Add a git host (appended at lowest priority)",
+		Args:  exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runConfigAddHost(cmd, args[0], name, protocol)
+		},
+	}
+	cmd.Flags().StringVar(&name, "name", "", "alias for the host (default: first hostname label)")
+	cmd.Flags().StringVar(&protocol, "protocol", "ssh", "clone protocol: ssh or https")
+	return cmd
+}
+
+func runConfigAddHost(cmd *cobra.Command, hostname, name, protocol string) error {
+	cfg, path, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	if name == "" {
+		label := strings.SplitN(hostname, ".", 2)[0]
+		if _, taken := cfg.HostByAlias(label); taken {
+			return fmt.Errorf("derived alias %q is already in use; pass --name", label)
+		}
+		name = label
+	}
+	cfg.Hosts = append(cfg.Hosts, config.Host{Name: name, Host: hostname, Protocol: protocol})
+	if err := cfg.Validate(); err != nil {
+		return &usageError{err}
+	}
+	if err := cfg.Save(path); err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "added %s (%s) at priority %d\n", name, hostname, len(cfg.Hosts))
+	return nil
+}
+
+func newConfigRemoveHostCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remove-host <name|hostname>",
+		Short: "Remove a configured host",
+		Args:  exactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runConfigRemoveHost(cmd, args[0])
+		},
+	}
+}
+
+func runConfigRemoveHost(cmd *cobra.Command, target string) error {
+	cfg, path, err := loadConfig()
+	if err != nil {
+		return err
+	}
+	for i, h := range cfg.Hosts {
+		if h.Name == target || h.Host == target {
+			cfg.Hosts = append(cfg.Hosts[:i], cfg.Hosts[i+1:]...)
+			if err := cfg.Save(path); err != nil {
+				return err
+			}
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "removed %s (%s)\n", h.Name, h.Host)
+			return nil
+		}
+	}
+	return fmt.Errorf("no configured host matches %q", target)
+}

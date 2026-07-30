@@ -1,0 +1,46 @@
+# default config has github; bare `repos config` falls back to list without a TTY
+exec repos config
+stdout '1\.\s+github\s+github.com\s+ssh'
+
+exec repos config add-host forge.stech-intra.net --name forge
+exec repos config list
+stdout '2\.\s+forge\s+forge.stech-intra.net\s+ssh'
+
+# alias prefix now resolves through config
+mkdir seed
+cd seed
+exec git init -q
+exec git commit -q --allow-empty -m init
+cd $WORK
+exec git clone -q --bare seed remotes/o/r.git
+
+# alias prefix + conflicting --host is a usage error (exit 2 path)
+! exec repos add forge:o/r --host github
+stderr 'conflicts'
+
+# default alias derived from first hostname label
+exec repos config add-host gitlab.example.com
+exec repos config list
+stdout 'gitlab\s+gitlab.example.com'
+
+# duplicate hostname rejected
+! exec repos config add-host forge.stech-intra.net --name forge2
+stderr 'duplicate'
+
+# alias needing --name: first label already taken
+! exec repos config add-host forge.other.net
+stderr 'name'
+
+exec repos config remove-host gitlab
+exec repos config list
+! stdout 'gitlab.example.com'
+
+! exec repos config remove-host nosuch
+stderr 'no configured host'
+
+exec repos config add-host insecure.example.com --protocol https
+exec repos config list
+stdout 'insecure\s+insecure.example.com\s+https'
+
+! exec repos config add-host x.example.com --protocol gopher
+stderr 'protocol'
