@@ -5,7 +5,24 @@ resolves shorthand names against an ordered list of git hosts.
 
 ## Install
 
+With Go (see `go.mod` for the required version):
+
     go install github.com/jswent/repos-cli/cmd/repos@latest
+
+On Debian or Ubuntu, install the `.deb`, which pulls in `git`:
+
+    VERSION=0.1.0 ARCH=$(dpkg --print-architecture)  # amd64 or arm64
+    curl -fLO "https://github.com/jswent/repos-cli/releases/download/v${VERSION}/repos_${VERSION}_${ARCH}.deb"
+    sudo apt install "./repos_${VERSION}_${ARCH}.deb"
+
+Tarballs for Linux and macOS (amd64 and arm64) are on the
+[releases page](https://github.com/jswent/repos-cli/releases); unpack one and
+put `repos` on your `PATH`. `git` must be installed.
+
+Hosts use SSH by default, so on a new machine set up a key and run
+`ssh -T git@github.com` once to accept the host key. Otherwise shorthand names
+fail with `Host key verification failed`. To avoid SSH, set
+`protocol = "https"` for the host in the config file.
 
 ## Usage
 

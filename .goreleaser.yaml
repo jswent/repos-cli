@@ -10,6 +10,16 @@ builds:
       - -s -w -X github.com/jswent/repos-cli/internal/cli.version={{.Version}}
 archives:
   - formats: [tar.gz]
+nfpms:
+  - file_name_template: "{{ .ConventionalFileName }}"
+    formats: [deb]
+    homepage: https://github.com/jswent/repos-cli
+    maintainer: Jake Swent <jswent@users.noreply.github.com>
+    description: Minimal CLI that clones and organizes git repositories.
+    section: vcs
+    dependencies: [git]
+    recommends: [openssh-client]
+    suggests: [zoxide]
 checksum:
   name_template: checksums.txt
 changelog:
