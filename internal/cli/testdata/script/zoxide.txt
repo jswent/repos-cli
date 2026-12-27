@@ -1,0 +1,40 @@
+# seed a bare "remote" with one commit
+mkdir seed
+cd seed
+exec git init -q
+exec git commit -q --allow-empty -m init
+cd $WORK
+exec git clone -q --bare seed remotes/jswent/demo.git
+exec git clone -q --bare seed remotes/jswent/quiet.git
+exec git clone -q --bare seed remotes/jswent/broken.git
+
+# cloning indexes the new checkout
+exec repos add file://$WORK/remotes/jswent/demo.git
+grep '^add -- .*/home/Repos/jswent/demo$' zoxide.log
+
+# re-adding an existing clone bumps its rank again
+exec repos add file://$WORK/remotes/jswent/demo.git
+stdout 'already cloned'
+grep -count=2 '^add -- .*/home/Repos/jswent/demo$' zoxide.log
+
+# removing a clone forgets it
+exec repos rm --force jswent/demo
+grep '^remove -- .*/home/Repos/jswent/demo$' zoxide.log
+
+# a failing zoxide must not fail the clone
+env ZOXIDE_TEST_EXIT=1
+exec repos add file://$WORK/remotes/jswent/broken.git
+stdout 'home/Repos/jswent/broken'
+! stderr 'exit status'
+exists $WORK/home/Repos/jswent/broken/.git
+env ZOXIDE_TEST_EXIT=0
+
+# zoxide = false turns the integration off entirely
+cp zoxide-off.toml $WORK/home/.config/repos/config.toml
+exec repos add file://$WORK/remotes/jswent/quiet.git
+exec repos rm --force jswent/quiet
+! grep 'quiet' zoxide.log
+
+-- zoxide-off.toml --
+root = "~/Repos"
+zoxide = false

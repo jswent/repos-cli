@@ -15,6 +15,7 @@ import (
 	"github.com/jswent/repos-cli/internal/giturl"
 	"github.com/jswent/repos-cli/internal/local"
 	"github.com/jswent/repos-cli/internal/resolve"
+	"github.com/jswent/repos-cli/internal/zoxide"
 )
 
 // loadConfig loads (creating if absent) the config and returns it with its path.
@@ -92,6 +93,9 @@ func runAdd(cmd *cobra.Command, raw, hostFlag string) error {
 			origin = "unknown"
 		}
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "already cloned: %s (origin: %s)\n", dest, origin)
+		// Re-adding a repo is still a statement of interest in it, so let it
+		// bump the rank rather than making the shorthand a dead end.
+		indexClone(cmd, cfg, dest)
 		return nil
 	case !errors.Is(statErr, os.ErrNotExist):
 		return fmt.Errorf("checking %s: %w", dest, statErr)
@@ -105,8 +109,19 @@ func runAdd(cmd *cobra.Command, raw, hostFlag string) error {
 	if err := gc.Clone(cmd.Context(), cloneURL, dest, cmd.ErrOrStderr(), cmd.ErrOrStderr()); err != nil {
 		return err
 	}
+	indexClone(cmd, cfg, dest)
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), dest)
 	return nil
+}
+
+// indexClone records dest in the zoxide index, so a freshly cloned repo is
+// reachable by `z <repo>` without having been visited first. Errors are
+// dropped: the clone itself succeeded, and an unindexed path is not worth
+// failing the command or nagging about.
+func indexClone(cmd *cobra.Command, cfg *config.Config, dest string) {
+	if cfg.ZoxideEnabled() {
+		_ = zoxide.Add(cmd.Context(), dest)
+	}
 }
 
 // hostForAlias resolves an alias prefix against the configured hosts and

@@ -50,6 +50,67 @@ func TestLoadRejectsUnknownKeys(t *testing.T) {
 	}
 }
 
+func TestZoxideEnabled(t *testing.T) {
+	tests := []struct {
+		name string
+		toml string
+		want bool
+	}{
+		{"absent means enabled", "root = \"~/Repos\"\n", true},
+		{"explicitly disabled", "root = \"~/Repos\"\nzoxide = false\n", false},
+		{"explicitly enabled", "root = \"~/Repos\"\nzoxide = true\n", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(path, []byte(tt.toml), 0o644); err != nil {
+				t.Fatalf("WriteFile: %v", err)
+			}
+			cfg, err := Load(path)
+			if err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			if got := cfg.ZoxideEnabled(); got != tt.want {
+				t.Errorf("ZoxideEnabled() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// The default config must not mention zoxide: the key exists to turn the
+// integration off, and writing it out would freeze today's default into every
+// config file created from now on.
+func TestDefaultConfigOmitsZoxide(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	if _, err := Load(path); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if strings.Contains(string(data), "zoxide") {
+		t.Errorf("default config mentions zoxide:\n%s", data)
+	}
+}
+
+func TestZoxideDisabledSurvivesRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	cfg := Default()
+	off := false
+	cfg.Zoxide = &off
+	if err := cfg.Save(path); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if got.ZoxideEnabled() {
+		t.Error("zoxide = false was lost on round trip")
+	}
+}
+
 func TestValidate(t *testing.T) {
 	tests := []struct {
 		name    string

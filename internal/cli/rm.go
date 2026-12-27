@@ -11,6 +11,7 @@ import (
 
 	"github.com/jswent/repos-cli/internal/git"
 	"github.com/jswent/repos-cli/internal/local"
+	"github.com/jswent/repos-cli/internal/zoxide"
 )
 
 func newRmCmd() *cobra.Command {
@@ -68,6 +69,11 @@ func runRm(cmd *cobra.Command, arg string, force bool) error {
 	}
 	// Clean up the owner directory if now empty (fails otherwise; ignore).
 	_ = os.Remove(filepath.Dir(p))
+	// Drop the now-dangling zoxide entry. This fails for a repo that was
+	// never indexed, which is expected and ignored.
+	if cfg.ZoxideEnabled() {
+		_ = zoxide.Remove(cmd.Context(), p)
+	}
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "removed %s\n", p)
 	return nil
 }

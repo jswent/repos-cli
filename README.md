@@ -33,6 +33,16 @@ created with defaults on first run. Host order in the file IS the
 resolution priority. Shorthand names probe each host with `git ls-remote`
 (5s timeout, `probe_timeout_seconds` to change) and clone from the first hit.
 
+## zoxide
+
+If [zoxide](https://github.com/ajeetdsouza/zoxide) is installed, `add` records
+the clone in its index and `rm` drops it again, so a freshly cloned repo is
+reachable with `z <repo>` without visiting it first. Re-running `add` on an
+existing clone bumps its rank. The integration is best-effort: it never fails
+a clone, and it does nothing when zoxide is not on `PATH`. To turn it off:
+
+    zoxide = false                                   # in config.toml
+
 ## Shell helper
 
     rcd() { cd "$(repos path "$1")" || return }

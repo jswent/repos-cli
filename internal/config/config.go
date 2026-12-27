@@ -35,7 +35,16 @@ func (h Host) User() string {
 type Config struct {
 	Root                string `toml:"root"`
 	ProbeTimeoutSeconds int    `toml:"probe_timeout_seconds"`
-	Hosts               []Host `toml:"hosts"`
+	// Zoxide is nil when unset, which means enabled; see ZoxideEnabled.
+	Zoxide *bool  `toml:"zoxide,omitempty"`
+	Hosts  []Host `toml:"hosts"`
+}
+
+// ZoxideEnabled reports whether clones should be recorded in the zoxide
+// index. Unset means enabled: the integration is a no-op when zoxide is not
+// installed, so it costs nothing to leave on.
+func (c *Config) ZoxideEnabled() bool {
+	return c.Zoxide == nil || *c.Zoxide
 }
 
 // Default returns the built-in configuration used when no config file exists.
